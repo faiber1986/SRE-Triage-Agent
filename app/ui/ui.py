@@ -1,7 +1,7 @@
 import streamlit as st
 import requests
 import base64
-import json
+import os
 
 # --- Page Config ---
 st.set_page_config(page_title="SRE Incident Intelligence", layout="wide")
@@ -26,7 +26,8 @@ with st.sidebar:
             "reporter_email": res_email,
             "resolution_notes": res_notes
         }
-        res_resp = requests.post("http://localhost:8000/api/v1/webhooks/ticket-resolution", json=res_payload)
+        api_url = os.environ.get("API_URL", "http://127.0.0.1:8000")
+        res_resp = requests.post(f"{api_url}/api/v1/webhooks/ticket-resolution", json=res_payload)
         if res_resp.status_code == 200:
             st.success("Notification Sent!")
 
@@ -71,7 +72,8 @@ if st.button("🚀 Run Automated Triage"):
         # 3. Call Agent API
         with st.spinner("Agent is analyzing telemetry, runbooks, and logs..."):
             try:
-                response = requests.post("http://localhost:8000/api/v1/webhooks/alerts", json=payload)
+                api_url = os.environ.get("API_URL", "http://127.0.0.1:8000")
+                response = requests.post(f"{api_url}/api/v1/webhooks/alerts", json=payload)
                 
                 if response.status_code == 200:
                     result = response.json()

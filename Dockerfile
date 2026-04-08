@@ -1,29 +1,37 @@
-# Usamos una imagen ligera de Python pero que soporta compilaciones complejas
-FROM python:3.11-slim
+FROM ghcr.io/astral-sh/uv:latest AS uv_bin
 
-# SRE Best Practice: Instalar dependencias del sistema necesarias para ChromaDB y utilidades
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+FROM python:3.12-slim
 
 WORKDIR /app
 
-# Instalar el gestor de paquetes uv
-RUN pip install --no-cache-dir uv
+# Variables para optimizar Python y uv
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
 
-# Copiamos la definición del proyecto
-COPY pyproject.toml ./
+# Copiamos uv desde la imagen oficial
+COPY --from=uv_bin /uv /uvx /bin/
 
-# Copiamos todo el código fuente y la carpeta data (si existe)
+# Instalamos dependencias de sistema necesarias para compilar (ChromaDB/PyTorch)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copiamos archivos de dependencias
+COPY pyproject.toml uv.lock ./
+
+# Instalamos dependencias creando un .venv (esto evita el ModuleNotFoundError)
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
+
+# Copiamos todo el código del proyecto
 COPY . .
 
-# Usamos uv para sincronizar e instalar todas las dependencias en el entorno del contenedor
-# Esto leerá tu pyproject.toml y descargará todo rápidamente
-RUN uv sync
+# IMPORTANTE: Agregamos el .venv al PATH para que 'python' use ese entorno
+ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONPATH=/app
 
-# Exponer el puerto donde corre FastAPI
-EXPOSE 8000
-
-# Arrancar la aplicación a través del entorno virtual manejado por uv
-CMD ["uv", "run", "main.py"]
+# Exponemos los puertos necesarios
+EXPOSE 8000 8501

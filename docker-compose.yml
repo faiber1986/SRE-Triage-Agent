@@ -1,23 +1,37 @@
 services:
-  sre-triage-agent:
+  api:
     build: .
-    container_name: sre-agent-api
+    container_name: sre-api
     ports:
       - "8000:8000"
-    env_file:
-      - .env # Inyecta automáticamente tu API key y configuración de LangSmith
+    env_file: .env
     volumes:
-      # Persistencia de la base de datos vectorial (Chroma) y runbooks
       - ./data:/app/data
-      # SRE Best Practice: Caché persistente para no descargar el modelo de HuggingFace en cada reinicio
       - hf_model_cache:/root/.cache/huggingface
-    restart: unless-stopped
+    # Ejecutamos con el binario del entorno virtual de uv explícitamente
+    command: /app/.venv/bin/python -m app.api.main
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:8000/docs" ]
-      interval: 30s
+      interval: 20s
       timeout: 10s
       retries: 3
+      start_period: 60s
 
-# Definición del volumen nombrado para la caché del modelo
+  frontend:
+    build: .
+    container_name: sre-frontend
+    ports:
+      - "8501:8501"
+    env_file: .env
+    environment:
+      - API_URL=http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    # Corregido: ejecutamos explicitly con el binary de .venv
+    command: /app/.venv/bin/streamlit run app/ui/ui.py --server.port 8501 --server.address 0.0.0.0
+    volumes:
+      - hf_model_cache:/root/.cache/huggingface
+
 volumes:
   hf_model_cache:

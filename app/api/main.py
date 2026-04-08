@@ -1,6 +1,5 @@
 import os
 import operator
-import base64
 from typing import Annotated, TypedDict, Sequence, Optional
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
